@@ -1,0 +1,29 @@
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Training datasets
+train/
+NoisyLR/
+Test_NoisyLR.zip
+train.zip
+
+# Temporary test files
+test/
+test_one/
+test_output/
+
+# Training checkpoints
+checkpoints/
+
+# Other models / unrelated files
+nafnet_sr_v2_stable_best.pth
+
+# Colab / temporary files
+.ipynb_checkpoints/
