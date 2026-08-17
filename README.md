@@ -1,26 +1,50 @@
-# 🔬 AI-Based Restoration of Degraded Images for Semiconductor Inspection
+# AI-Based Restoration of Degraded Images for Semiconductor Inspection
 
-
-
-**A U-Net deep learning pipeline that reconstructs 256×256 high-resolution images from 128×128 degraded semiconductor inspection inputs — achieving 27.38 dB PSNR and 0.7414 SSIM.**
-
-[Overview](#-overview) • [Architecture](#-architecture) • [Results](#-results) • [Quick Start](#-quick-start) • [Repository Structure](#-repository-structure)
-
-</div>
+> A U-Net deep learning pipeline that reconstructs high-resolution semiconductor inspection images from degraded low-resolution inputs — achieving **27.38 dB PSNR** and **0.7414 SSIM** on a 400-image held-out test set.
 
 ---
 
-## 🧭 Overview
+## Table of Contents
 
-Semiconductor inspection systems require pristine, high-resolution imagery to reliably detect fine defects, patterns, and manufacturing anomalies at nanometer scales. Real-world imaging pipelines frequently introduce degradation — spatial resolution loss, shot noise, and sensor artifacts — that can obscure critical features and reduce detection accuracy.
+- [Overview](#overview)
+- [Problem Statement](#problem-statement)
+- [Results](#results)
+- [Architecture](#architecture)
+- [Dataset](#dataset)
+- [Training Configuration](#training-configuration)
+- [Quick Start](#quick-start)
+- [Repository Structure](#repository-structure)
+- [Inference Interface](#inference-interface)
+- [Evaluation Pipeline](#evaluation-pipeline)
+- [Reproducibility](#reproducibility)
+- [Future Directions](#future-directions)
 
-**This project solves that problem** by training a U-Net image restoration network to:
+---
 
-- Remove noise and imaging artifacts from degraded sensor outputs
-- Perform 2× super-resolution reconstruction (128×128 → 256×256)
-- Preserve fine structural details critical for downstream defect analysis
+## Overview
 
-### Problem Statement
+Semiconductor inspection systems depend on pristine, high-resolution imagery to reliably detect defects, measure critical dimensions, and flag manufacturing anomalies at nanometer scales. In practice, real imaging pipelines introduce a combination of spatial resolution loss, shot noise, and sensor artifacts — degradation that can obscure exactly the fine features inspection is designed to catch.
+
+This project trains a **U-Net image restoration network** to recover those features. Given a 128×128 degraded sensor output, the model produces a clean 256×256 reconstruction that preserves structural detail critical for downstream defect analysis.
+
+**What the model does:**
+- Removes noise and sensor artifacts from degraded inputs
+- Performs 2× super-resolution reconstruction (128×128 → 256×256)
+- Preserves fine structural textures and edges needed for defect detection
+
+---
+
+## Problem Statement
+
+Real-world semiconductor imaging introduces three primary degradation modes:
+
+| Degradation | Effect on Inspection |
+|---|---|
+| Spatial resolution loss | Fine defects and pattern edges become unresolvable |
+| Shot noise | Random pixel variance obscures low-contrast features |
+| Sensor artifacts | Systematic distortions corrupt structural measurements |
+
+The pipeline addresses all three in a single learned pass:
 
 ```
 Degraded Low-Resolution Input (128×128)
@@ -37,21 +61,21 @@ Restored High-Resolution Output (256×256)
 
 ---
 
-## 📊 Results
+## Results
 
-> Evaluated on a held-out 320-image validation split (10% of training data)
+Evaluated on a held-out **320-image validation split** (10% of training data):
 
 | Metric | Score |
-|--------|-------|
-| 🏆 **PSNR** | **27.3819 dB** |
-| 🏆 **SSIM** | **0.7414** |
-| 📉 **L1 Validation Loss** | **0.034590** |
-| 📦 **Best Checkpoint Epoch** | **28 / 30** |
-| ✅ **Test Set Coverage** | **400 / 400 images (0 failures)** |
+|---|---|
+| **PSNR** | 27.3819 dB |
+| **SSIM** | 0.7414 |
+| **L1 Validation Loss** | 0.034590 |
+| **Best Checkpoint Epoch** | 28 / 30 |
+| **Test Set Coverage** | 400 / 400 images |
 
 ### Test Set Verification
 
-The full evaluation pipeline was validated on all 400 test images:
+The full evaluation pipeline was validated on all 400 test images with zero failures:
 
 ```
 Input files  : 400
@@ -65,11 +89,9 @@ Bad range    : 0
 
 ---
 
-## 🧠 Architecture
+## Architecture
 
-### U-Net Encoder–Decoder with Skip Connections
-
-The model uses a **U-Net architecture** — selected for its proven effectiveness at retaining fine spatial detail while learning high-level contextual representations. Skip connections between encoder and decoder stages allow low-level features (edges, textures, local structure) to bypass the bottleneck and directly inform reconstruction.
+The model is a **U-Net encoder–decoder** with symmetric skip connections. Skip connections allow low-level features (edges, textures, fine structure) to bypass the bottleneck and directly inform high-resolution reconstruction — preventing the information compression that a pure encoder-decoder would impose.
 
 ```
 128×128 NoisyLR Input
@@ -115,50 +137,21 @@ The model uses a **U-Net architecture** — selected for its proven effectivenes
 256×256 Restored Output ∈ [0, 1]
 ```
 
-### DoubleConv Block (used at every stage)
+### DoubleConv Block
+
+Used at every encoder and decoder stage:
 
 ```
 3×3 Conv → BatchNorm → ReLU → 3×3 Conv → BatchNorm → ReLU
 ```
 
-Batch normalization stabilizes activations across the deep network. ReLU activations introduce nonlinearity. Two convolutions per stage increase the effective receptive field without additional pooling.
+**Why DoubleConv?** Two convolutions per stage increase the effective receptive field without additional pooling. BatchNorm stabilizes activations across depth; ReLU introduces nonlinearity; the paired structure improves gradient flow during training.
 
 ---
 
-## ⚙️ Training Configuration
+## Dataset
 
-| Parameter | Value |
-|-----------|-------|
-| Architecture | U-Net (custom) |
-| Input → Output | 128×128 → 256×256 |
-| Scale Factor | 2× |
-| Batch Size | 8 |
-| Epochs | 30 |
-| Loss Function | L1 Loss |
-| Optimizer | Adam |
-| Initial Learning Rate | 1×10⁻⁴ |
-| LR Scheduler | ReduceLROnPlateau |
-| LR Reduction Factor | 0.5 |
-| Scheduler Patience | 3 epochs |
-| Output Activation | Sigmoid |
-| Training GPU | NVIDIA Tesla T4 |
-
-### Why L1 Loss?
-
-L1 loss (Mean Absolute Error) was chosen over MSE because:
-- It is less sensitive to large outlier pixel errors, which occur frequently in noisy semiconductor images
-- It encourages sharp reconstruction without over-penalizing moderate deviations
-- It directly corresponds to the scale of pixel-level reconstruction fidelity
-
-### Learning Rate Scheduling
-
-The Adam optimizer starts at `1×10⁻⁴`. A `ReduceLROnPlateau` scheduler halves the learning rate when validation loss fails to improve for 3 consecutive epochs, allowing the model to refine fine reconstruction details in later training stages.
-
----
-
-## 📂 Dataset
-
-The dataset consists of **paired** degraded-input / ground-truth-output `.npy` images.
+The dataset consists of paired `.npy` image arrays: a degraded 128×128 input for every clean 256×256 ground truth.
 
 ```
 dataset/
@@ -171,55 +164,81 @@ dataset/
 ```
 
 | Split | Images |
-|-------|-------:|
+|---|---|
 | Training | 2,880 |
 | Validation | 320 |
-| **Total (train+val)** | **3,200** |
+| **Total (train + val)** | **3,200** |
 | Test | 400 |
 
+**Preprocessing notes:**
 - Ground-truth images are pre-normalized to `[0, 1]`
-- NoisyLR inputs may contain values slightly outside `[0, 1]` — these are clipped at preprocessing
+- NoisyLR inputs may contain values slightly outside `[0, 1]` — these are clipped at the start of the inference pipeline
+
+> Raw training datasets are not included in this repository.
 
 ---
 
-## 🚀 Quick Start
+## Training Configuration
+
+| Parameter | Value |
+|---|---|
+| Architecture | U-Net (custom) |
+| Input → Output resolution | 128×128 → 256×256 |
+| Scale factor | 2× |
+| Batch size | 8 |
+| Epochs | 30 |
+| Loss function | L1 Loss |
+| Optimizer | Adam |
+| Initial learning rate | 1×10⁻⁴ |
+| LR scheduler | ReduceLROnPlateau |
+| LR reduction factor | 0.5 |
+| Scheduler patience | 3 epochs |
+| Output activation | Sigmoid |
+| Training hardware | NVIDIA Tesla T4 |
+
+### Why L1 Loss?
+
+L1 (Mean Absolute Error) was chosen over MSE for two reasons specific to this domain:
+
+1. **Robustness to outliers.** Semiconductor images after noise corruption often contain extreme pixel values. L1 penalizes these proportionally rather than quadratically, preventing the loss from being dominated by a small number of corrupted pixels.
+2. **Sharpness.** L1 encourages sharp reconstruction without over-penalizing moderate pixel deviations — MSE's quadratic penalty tends to produce blurry outputs as the model hedges toward the mean.
+
+### Learning Rate Schedule
+
+Adam starts at `1×10⁻⁴`. `ReduceLROnPlateau` halves the learning rate whenever validation loss fails to improve for 3 consecutive epochs. This lets the optimizer make large adjustments early and refine fine reconstruction details in later stages without manual intervention.
+
+---
+
+## Quick Start
 
 ### 1. Clone and Install
 
 ```bash
-git clone <REPOSITORY_URL>
+git clone https://github.com/amey-thakare/AI-Image-Restoration.git
 cd AI-Image-Restoration
 pip install -r requirements.txt
 ```
 
-**Requirements:**
+**Tested dependencies:**
 ```
-numpy
-torch
-tqdm
-scikit-image
+numpy==2.4.6
+torch==2.13.0
+tqdm==4.68.3
+scikit-image==0.26.0
 ```
 
-### 2. Run Inference (Standalone)
+### 2. Run Inference
 
-The evaluation script runs **independently** — no training environment, no Google Drive, no notebooks required.
+The official hackathon entry point is `run.py`, which follows the required KLA submission interface:
 
 ```bash
-python evaluate.py \
-    --input_dir /path/to/test/NoisyLR \
-    --output_dir /path/to/restored_outputs
+python run.py <input-dir> <output-dir>
 ```
 
-With explicit model path:
-
+**Example:**
 ```bash
-python evaluate.py \
-    --input_dir /path/to/test/NoisyLR \
-    --output_dir /path/to/restored_outputs \
-    --model model/U_Net_Image_Restoration_Best.pth
+python run.py ./NoisyLR ./restored_outputs
 ```
-
-The model defaults to `model/U_Net_Image_Restoration_Best.pth` if `--model` is omitted.
 
 ### 3. Train From Scratch
 
@@ -227,45 +246,35 @@ The model defaults to `model/U_Net_Image_Restoration_Best.pth` if `--model` is o
 python train.py
 ```
 
-Hardware auto-detection order: **CUDA → MPS → CPU**
-
-Best checkpoint is automatically saved to:
-```
-model/U_Net_Image_Restoration_Best.pth
-```
+Hardware is auto-detected in order: **CUDA → MPS → CPU**. The best checkpoint is automatically saved to `models/U_Net_Image_Restoration_Best.pth`.
 
 ---
 
-## 🗂️ Repository Structure
+## Inference Interface
 
-```
-AI-Image-Restoration/
-│
-├── README.md                          ← This file
-├── requirements.txt                   ← Python dependencies
-├── train.py                           ← Full training pipeline
-├── evaluate.py                        ← Standalone inference + validation script
-│
-├── model/
-│   └── U_Net_Image_Restoration_Best.pth   ← Best checkpoint (Epoch 28)
-│
-├── notebooks/
-│   └── AI_Image_Restoration.ipynb     ← Experimental training notebook
-│
-└── outputs/
-    └── restored_test_outputs/         ← 400 restored test images
-        ├── 000000.npy
-        ├── 000001.npy
-        └── ...
-```
+`run.py` is the complete, self-contained inference pipeline. It requires no internet access, API keys, external downloads, or manual configuration.
 
-> **Note:** Raw training datasets are excluded from the repository.
+**Input requirements:**
+- Directory of `.npy` grayscale arrays
+- Expected input shape: `(128, 128)`
+- dtype: `float32`
+
+**Output guarantees:**
+- One output file per input, with the **exact same filename**
+- Output shape: `(256, 256)`
+- dtype: `float32`
+- Values clipped to `[0, 1]`
+- No `NaN` or `Inf` values
+
+**Device selection:** CUDA → MPS → CPU (automatic, no code changes needed)
+
+**Model weights** are bundled at `models/U_Net_Image_Restoration_Best.pth`. Nothing is fetched at runtime.
 
 ---
 
-## 🔍 Evaluation Pipeline (evaluate.py)
+## Evaluation Pipeline
 
-The standalone evaluator performs full inference **and** output validation in a single pass:
+`evaluate.py` is an auxiliary script that runs full inference and output validation in a single pass. The official hackathon entry point remains `run.py`.
 
 ```
 Input .npy images (128×128)
@@ -295,13 +304,37 @@ Input .npy images (128×128)
   └────────────────────────────────┘
 ```
 
-Filenames are preserved exactly — `000123.npy` in → `000123.npy` out.
+---
+
+## Repository Structure
+
+```
+AI-Image-Restoration/
+│
+├── README.md                              ← This file
+├── requirements.txt                       ← Python dependencies
+├── run.py                                 ← Official hackathon entry point
+├── train.py                               ← Full training pipeline
+├── evaluate.py                            ← Standalone inference + validation
+│
+├── models/
+│   └── U_Net_Image_Restoration_Best.pth  ← Best checkpoint (Epoch 28)
+│
+├── notebooks/
+│   └── AI_Image_Restoration.ipynb        ← Experimental training notebook
+│
+└── outputs/
+    └── restored_test_outputs/             ← 400 restored test images
+        ├── 000000.npy
+        ├── 000001.npy
+        └── ...
+```
 
 ---
 
-## 🔁 Reproducibility
+## Reproducibility
 
-The training script seeds all random state:
+The training script seeds all random state before any data loading or model initialization:
 
 ```python
 random.seed(42)
@@ -312,59 +345,52 @@ torch.manual_seed(42)
 Everything needed to reproduce the submission is in this repository:
 
 | Artifact | Location |
-|----------|----------|
+|---|---|
 | Training code | `train.py` |
 | Experimental notebook | `notebooks/AI_Image_Restoration.ipynb` |
-| Trained model | `model/U_Net_Image_Restoration_Best.pth` |
-| Inference script | `evaluate.py` |
+| Trained model weights | `models/U_Net_Image_Restoration_Best.pth` |
+| Official inference entry point | `run.py` |
+| Auxiliary evaluation script | `evaluate.py` |
 | Dependencies | `requirements.txt` |
 | Restored test outputs | `outputs/restored_test_outputs/` |
 
 ---
 
-## 💻 Hardware
+## Hardware
 
 | Stage | Hardware |
-|-------|----------|
+|---|---|
 | Training | NVIDIA Tesla T4 (Google Colab) |
-| Inference | Auto-detected: CUDA GPU → CPU fallback |
-
-The evaluator selects the best available device automatically — no code changes needed across environments.
+| Inference | Auto-detected: CUDA GPU → MPS → CPU fallback |
 
 ---
 
-## 🔭 Future Directions
+## Future Directions
 
-The U-Net baseline establishes a strong foundation. Several directions could improve performance further:
+The U-Net baseline establishes strong foundations. Several directions could meaningfully improve performance:
 
-- **Residual / Dense connections** — reduce vanishing gradient effects in deeper networks
-- **Attention gates** — focus reconstruction on semantically important regions
-- **Perceptual / SSIM loss** — train directly toward structural quality metrics
-- **Noise-aware conditioning** — pass an estimated noise map as auxiliary input
-- **Test-time augmentation** — average predictions over flipped/rotated inputs
-- **Modern SR architectures** — EDSR, RRDB, SwinIR for state-of-the-art super-resolution
+- **Residual / Dense connections** — reduce vanishing gradient effects in deeper variants of the architecture
+- **Attention gates** — focus decoder reconstruction on semantically important regions, suppressing irrelevant background features
+- **Perceptual / SSIM loss** — train directly toward structural quality metrics rather than pixel-level MAE
+- **Noise-aware conditioning** — pass an estimated noise map as auxiliary input to give the model explicit signal about degradation severity
+- **Test-time augmentation** — average predictions over flipped and rotated inputs to reduce spatial bias
+- **Modern SR architectures** — EDSR, RRDB, or SwinIR for state-of-the-art super-resolution at this scale factor
 
 ---
 
-## 📋 Conclusion
-
-This project delivers a **complete, reproducible U-Net pipeline** for restoring degraded semiconductor inspection images:
+## Summary
 
 | Capability | Detail |
-|------------|--------|
-| Input | 128×128 `.npy` degraded images |
-| Output | 256×256 `.npy` restored images |
+|---|---|
+| Input | 128×128 `.npy` degraded grayscale images |
+| Output | 256×256 `.npy` restored grayscale images |
 | Scale | 2× super-resolution |
 | Validation PSNR | 27.3819 dB |
 | Validation SSIM | 0.7414 |
 | Test coverage | 400/400 images, 0 failures |
-| Inference | Standalone script, no dependencies on training env |
-| Reproducibility | Seeds fixed, full code + checkpoint provided |
+| Inference | `python run.py <input-dir> <output-dir>` — fully offline |
+| Reproducibility | Fixed seeds, full code + checkpoint included |
 
 ---
 
-<div align="center">
-
-Built with PyTorch · Trained on NVIDIA Tesla T4 · Validated on 400 test images
-
-</div>
+*Built with PyTorch · Trained on NVIDIA Tesla T4 · Validated on 400 test images*
