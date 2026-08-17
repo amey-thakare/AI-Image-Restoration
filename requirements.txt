@@ -1,4 +1,4 @@
-numpy
-torch
-tqdm
-scikit-image
+numpy==2.4.6
+torch==2.13.0
+tqdm==4.68.3
+scikit-image==0.26.0
